@@ -1,0 +1,108 @@
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+contract ArcBoxingGame {
+
+    struct Boxer {
+        string name;
+        uint256 wins;
+        uint256 losses;
+        bool registered;
+    }
+
+    struct Match {
+        address player1;
+        address player2;
+        uint256 hp1;
+        uint256 hp2;
+        bool active;
+        address winner;
+    }
+
+    mapping(address => Boxer) public boxers;
+    mapping(uint256 => Match) public matches;
+
+    uint256 public matchCount;
+
+    event BoxerRegistered(address player, string name);
+    event MatchCreated(uint256 matchId, address player1, address player2);
+    event Attack(uint256 matchId, address attacker, uint256 damage);
+    event MatchFinished(uint256 matchId, address winner);
+
+    function registerBoxer(string calldata name) external {
+        require(!boxers[msg.sender].registered, "Already registered");
+
+        boxers[msg.sender] = Boxer(name, 0, 0, true);
+
+        emit BoxerRegistered(msg.sender, name);
+    }
+
+    function createMatch(address opponent) external {
+        require(boxers[msg.sender].registered, "Register first");
+        require(boxers[opponent].registered, "Opponent not registered");
+        require(opponent != msg.sender, "Cannot fight yourself");
+
+        matchCount++;
+
+        matches[matchCount] = Match(
+            msg.sender,
+            opponent,
+            100,
+            100,
+            true,
+            address(0)
+        );
+
+        emit MatchCreated(matchCount, msg.sender, opponent);
+    }
+
+    function attack(uint256 matchId, uint8 move) external {
+        Match storage m = matches[matchId];
+
+        require(m.active, "Match inactive");
+
+        uint256 damage;
+
+        if (move == 1) damage = 10;       // Jab
+        else if (move == 2) damage = 20;  // Hook
+        else if (move == 3) damage = 30;  // Uppercut
+        else revert("Invalid move");
+
+        if (msg.sender == m.player1) {
+            require(m.hp2 > 0, "Opponent defeated");
+            m.hp2 = damage >= m.hp2 ? 0 : m.hp2 - damage;
+        } else {
+            require(msg.sender == m.player2, "Not a player");
+            require(m.hp1 > 0, "Opponent defeated");
+            m.hp1 = damage >= m.hp1 ? 0 : m.hp1 - damage;
+        }
+
+        emit Attack(matchId, msg.sender, damage);
+
+        if (m.hp1 == 0 || m.hp2 == 0) {
+            m.active = false;
+
+            address winner = m.hp1 == 0 ? m.player2 : m.player1;
+
+            m.winner = winner;
+            boxers[winner].wins++;
+
+            address loser = winner == m.player1
+                ? m.player2
+                : m.player1;
+
+            boxers[loser].losses++;
+
+            emit MatchFinished(matchId, winner);
+        }
+    }
+
+    function getMatch(uint256 matchId)
+        external
+        view
+        returns (Match memory)
+    {
+        return matches[matchId];
+    }
+}
